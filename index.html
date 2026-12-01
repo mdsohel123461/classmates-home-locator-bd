@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Classmates Home Locator – Bangladesh</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      margin: 0;
+      display: flex;
+      height: 100vh;
+      color: #0f172a;
+      background: #f1f5f9;
+    }
+    #sidebar {
+      width: 380px;
+      max-width: 100vw;
+      padding: 20px;
+      background: #ffffff;
+      border-right: 1px solid #cbd5e1;
+      overflow-y: auto;
+    }
+    #map {
+      flex: 1;
+      height: 100%;
+    }
+    h2 {
+      margin: 0 0 6px 0;
+      font-size: 1.3rem;
+    }
+    .subtitle {
+      font-size: 0.86rem;
+      color: #475569;
+      margin: 0 0 14px 0;
+      line-height: 1.4;
+    }
+    label {
+      display: block;
+      margin-top: 12px;
+      font-weight: 600;
+      font-size: 0.88rem;
+    }
+    input[type="text"],
+    input[type="number"] {
+      width: 100%;
+      padding: 9px 10px;
+      margin-top: 4px;
+      border-radius: 6px;
+      border: 1px solid #94a3b8;
+      font-size: 0.92rem;
+    }
+    .coord-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .btn-pick {
+      width: 100%;
+      padding: 9px 12px;
+      margin-top: 12px;
+      border-radius: 6px;
+      border: 1px solid #0284c7;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-pick.active {
+      background: #dc2626;
+      border-color: #dc2626;
+      color: #ffffff;
+    }
+    .btn-submit {
+      width: 100%;
+      padding: 11px;
+      margin-top: 12px;
+      border-radius: 6px;
+      border: none;
+      background: #0284c7;
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    .btn-submit:hover {
+      background: #0369a1;
+    }
+    .helper-note {
+      font-size: 0.78rem;
+      color: #64748b;
+      margin-top: 6px;
+    }
+    #msg {
+      margin-top: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      min-height: 20px;
+    }
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 14px;
+      text-align: center;
+      font-size: 0.78rem;
+    }
+    .stat-box {
+      padding: 8px 4px;
+      border-radius: 6px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+    }
+    .stat-box strong {
+      display: block;
+      font-size: 1rem;
+      margin-top: 2px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 0.75rem;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .north { background: #16a34a; }
+    .middle { background: #2563eb; }
+    .south { background: #ea580c; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 14px;
+      font-size: 0.8rem;
+    }
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 6px;
+      text-align: left;
+    }
+    th {
+      background: #f8fafc;
+    }
+    @media (max-width: 768px) {
+      body { flex-direction: column; height: auto; }
+      #sidebar { width: 100%; border-right: none; border-bottom: 1px solid #cbd5e1; }
+      #map { height: 65vh; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="sidebar">
+    <h2>Classmate Home Locator</h2>
+    <p class="subtitle">
+      Don't know your coordinates? Click <strong>Mark Location on Map</strong>, zoom into your house, and click to grab the exact latitude and longitude.
+    </p>
+
+    <label for="name">Write your Goodname</label>
+    <input type="text" id="name" placeholder="Write your Goodname" required />
+
+    <button type="button" id="pickBtn" class="btn-pick" onclick="togglePickMode()">
+      Mark Location on Map (Click to Activate)
+    </button>
+    <div class="helper-note" id="pickStatus">
+      Tip: You can zoom in on the map and click your home spot, or type coordinates manually below.
+    </div>
+
+    <div class="coord-row">
+      <div>
+        <label for="lat">Latitude (°N)</label>
+        <input type="number" id="lat" step="any" placeholder="e.g., 22.4633" required />
+      </div>
+      <div>
+        <label for="lng">Longitude (°E)</label>
+        <input type="number" id="lng" step="any" placeholder="e.g., 90.3822" required />
+      </div>
+    </div>
+
+    <button type="button" class="btn-submit" onclick="submitLocation()">Add & Save to Map</button>
+    <div id="msg"></div>
+
+    <div class="stats-bar">
+      <div class="stat-box">North<strong id="countNorth">0</strong></div>
+      <div class="stat-box">Middle<strong id="countMiddle">0</strong></div>
+      <div class="stat-box">South<strong id="countSouth">0</strong></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Region</th>
+          <th>Lat, Lng</th>
+        </tr>
+      </thead>
+      <tbody id="listBody"></tbody>
+    </table>
+  </div>
+
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
+  <script>
+    // Replace with your deployed Google Apps Script Web App URL when ready
+    const GOOGLE_SHEET_WEBHOOK = "YOUR_APPS_SCRIPT_WEB_APP_URL_HERE";
+
+    // Lower line shifted up to 23.25°N; upper line at 24.65°N
+    const LINE_SOUTH_MIDDLE = 23.25;
+    const LINE_MIDDLE_NORTH = 24.65;
+
+    let pickMode = false;
+    let draftMarker = null;
+    let bdBoundary = null;
+    let counts = { north: 0, middle: 0, south: 0 };
+
+    // Initialize interactive map centered on Bangladesh
+    const map = L.map("map").setView([23.685, 90.356], 7);
+
+    // Base map layer
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    // Two horizontal dividing lines across Bangladesh
+    const southLine = L.polyline(
+      [[LINE_SOUTH_MIDDLE, 88.0], [LINE_SOUTH_MIDDLE, 92.7]],
+      { color: "#dc2626", weight: 2.5, dashArray: "6,6" }
+    ).addTo(map).bindTooltip(`South / Middle Line (${LINE_SOUTH_MIDDLE.toFixed(2)}°N)`);
+
+    const northLine = L.polyline(
+      [[LINE_MIDDLE_NORTH, 88.0], [LINE_MIDDLE_NORTH, 92.7]],
+      { color: "#dc2626", weight: 2.5, dashArray: "6,6" }
+    ).addTo(map).bindTooltip(`Middle / North Line (${LINE_MIDDLE_NORTH.toFixed(2)}°N)`);
+
+    // Load Bangladesh country boundary for point-in-polygon validation
+    fetch("https://raw.githubusercontent.com/johan/world.geo.json/master/countries/BGD.geo.json")
+      .then(res => res.json())
+      .then(data => {
+        bdBoundary = data;
+        L.geoJSON(bdBoundary, {
+          style: { color: "#0f172a", weight: 2.2, fillOpacity: 0.02 }
+        }).addTo(map);
+        southLine.bringToFront();
+        northLine.bringToFront();
+      })
+      .catch(err => {
+        console.warn("Country boundary fallback active:", err);
+      });
+
+    function togglePickMode() {
+      pickMode = !pickMode;
+      const btn = document.getElementById("pickBtn");
+      const status = document.getElementById("pickStatus");
+
+      if (pickMode) {
+        btn.classList.add("active");
+        btn.textContent = "Picking Active — Click Your House on Map";
+        status.textContent = "Zoom in to your house location and click on the map. You can also drag the pin.";
+        map.getContainer().style.cursor = "crosshair";
+      } else {
+        btn.classList.remove("active");
+        btn.textContent = "Mark Location on Map (Click to Activate)";
+        status.textContent = "Tip: You can zoom in on the map and click your home spot, or type coordinates manually below.";
+        map.getContainer().style.cursor = "";
+      }
+    }
+
+    function setCoordinatesFromMap(lat, lng) {
+      document.getElementById("lat").value = lat.toFixed(6);
+      document.getElementById("lng").value = lng.toFixed(6);
+
+      if (!draftMarker) {
+        draftMarker = L.marker([lat, lng], { draggable: true }).addTo(map);
+        draftMarker.on("dragend", function (e) {
+          const pos = e.target.getLatLng();
+          setCoordinatesFromMap(pos.lat, pos.lng);
+        });
+      } else {
+        draftMarker.setLatLng([lat, lng]);
+      }
+
+      const msg = document.getElementById("msg");
+      if (isInsideBangladesh(lat, lng)) {
+        const region = getRegion(lat);
+        msg.style.color = "#0284c7";
+        msg.textContent = `Coordinates captured (${lat.toFixed(5)}, ${lng.toFixed(5)}) → ${region}`;
+      } else {
+        msg.style.color = "#dc2626";
+        msg.textContent = "Pinned outside Bangladesh — please pick a spot inside Bangladesh.";
+      }
+    }
+
+    map.on("click", function (e) {
+      if (!pickMode) return;
+      setCoordinatesFromMap(e.latlng.lat, e.latlng.lng);
+    });
+
+    function isInsideBangladesh(lat, lng) {
+      if (lat < 20.5 || lat > 26.7 || lng < 88.0 || lng > 92.7) {
+        return false;
+      }
+      if (!bdBoundary) return true;
+      const pt = turf.point([lng, lat]);
+      return turf.booleanPointInPolygon(pt, bdBoundary.features[0]);
+    }
+
+    function getRegion(lat) {
+      if (lat < LINE_SOUTH_MIDDLE) return "South Region";
+      if (lat <= LINE_MIDDLE_NORTH) return "Middle Bangladesh";
+      return "North Region";
+    }
+
+    function updateCounters(region) {
+      if (region === "North Region") {
+        counts.north += 1;
+        document.getElementById("countNorth").textContent = counts.north;
+      } else if (region === "Middle Bangladesh") {
+        counts.middle += 1;
+        document.getElementById("countMiddle").textContent = counts.middle;
+      } else {
+        counts.south += 1;
+        document.getElementById("countSouth").textContent = counts.south;
+      }
+    }
+
+    async function submitLocation() {
+      const name = document.getElementById("name").value.trim();
+      const lat = parseFloat(document.getElementById("lat").value);
+      const lng = parseFloat(document.getElementById("lng").value);
+      const msg = document.getElementById("msg");
+
+      if (!name) {
+        msg.style.color = "#dc2626";
+        msg.textContent = "Please write your Goodname.";
+        return;
+      }
+      if (isNaN(lat) || isNaN(lng)) {
+        msg.style.color = "#dc2626";
+        msg.textContent = "Please enter or pick valid latitude and longitude.";
+        return;
+      }
+      if (!isInsideBangladesh(lat, lng)) {
+        msg.style.color = "#dc2626";
+        msg.textContent = "Not listed: Coordinates must be inside Bangladesh.";
+        return;
+      }
+
+      const region = getRegion(lat);
+      const badgeClass =
+        region === "North Region"
+          ? "north"
+          : region === "Middle Bangladesh"
+          ? "middle"
+          : "south";
+
+      L.marker([lat, lng])
+        .addTo(map)
+        .bindPopup(
+          `<strong>${name}</strong><br>${region}<br>${lat.toFixed(5)}°N, ${lng.toFixed(5)}°E`
+        )
+        .openPopup();
+
+      const row = `
+        <tr>
+          <td>${name}</td>
+          <td><span class="badge ${badgeClass}">${region}</span></td>
+          <td>${lat.toFixed(4)}, ${lng.toFixed(4)}</td>
+        </tr>
+      `;
+      document.getElementById("listBody").insertAdjacentHTML("afterbegin", row);
+      updateCounters(region);
+
+      if (pickMode) {
+        togglePickMode();
+      }
+
+      msg.style.color = "#16a34a";
+      msg.textContent = `Added ${name} under ${region}.`;
+
+      if (GOOGLE_SHEET_WEBHOOK !== "https://script.google.com/macros/s/AKfycby0VpbfMZp_PSBs7qJISrMFvrhACUr29wGT_0TPLX6eYYsH3p6UbBWDFzO4wCif1Uc/exec") {
+        try {
+          await fetch(GOOGLE_SHEET_WEBHOOK, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, lat, lng, region })
+          });
+        } catch (err) {
+          console.error("Failed to send to Google Sheet:", err);
+        }
+      }
+    }
+  </script>
+</body>
+</html>
