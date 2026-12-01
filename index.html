@@ -27,9 +27,32 @@
       flex: 1;
       height: 100%;
     }
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
     h2 {
-      margin: 0 0 6px 0;
-      font-size: 1.3rem;
+      margin: 0;
+      font-size: 1.25rem;
+    }
+    .btn-sheet {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: #0f766e;
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .btn-sheet:hover {
+      background: #115e59;
     }
     .subtitle {
       font-size: 0.86rem;
@@ -153,7 +176,12 @@
 <body>
 
   <div id="sidebar">
-    <h2>Classmate Home Locator</h2>
+    <div class="top-bar">
+      <h2>Classmate Home Locator</h2>
+      <a id="sheetLink" class="btn-sheet" href="#" target="_blank" rel="noopener noreferrer">
+        View Sheet
+      </a>
+    </div>
     <p class="subtitle">
       Don't know your coordinates? Click <strong>Mark Location on Map</strong>, zoom into your house, and click to grab the exact latitude and longitude.
     </p>
@@ -205,10 +233,15 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
   <script>
-    // Replace with your deployed Google Apps Script Web App URL when ready
-    const GOOGLE_SHEET_WEBHOOK = "YOUR_APPS_SCRIPT_WEB_APP_URL_HERE";
+    // 1. Replace with your deployed Google Apps Script Web App URL (/exec)
+    const GOOGLE_SHEET_WEBHOOK = "https://script.google.com/macros/s/AKfycby0VpbfMZp_PSBs7qJISrMFvrhACUr29wGT_0TPLX6eYYsH3p6UbBWDFzO4wCif1Uc/exec";
 
-    // Lower line shifted up to 23.25°N; upper line at 24.65°N
+    // 2. Replace with your public Google Sheet URL so users can open the sheet from the top button
+    const GOOGLE_SHEET_VIEW_URL = "https://docs.google.com/spreadsheets/d/YOUR_SPREADSHEET_ID/edit";
+
+    document.getElementById("sheetLink").href = GOOGLE_SHEET_VIEW_URL;
+
+    // Two horizontal dividing lines across Bangladesh
     const LINE_SOUTH_MIDDLE = 23.25;
     const LINE_MIDDLE_NORTH = 24.65;
 
@@ -217,16 +250,13 @@
     let bdBoundary = null;
     let counts = { north: 0, middle: 0, south: 0 };
 
-    // Initialize interactive map centered on Bangladesh
     const map = L.map("map").setView([23.685, 90.356], 7);
 
-    // Base map layer
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: "&copy; OpenStreetMap contributors"
     }).addTo(map);
 
-    // Two horizontal dividing lines across Bangladesh
     const southLine = L.polyline(
       [[LINE_SOUTH_MIDDLE, 88.0], [LINE_SOUTH_MIDDLE, 92.7]],
       { color: "#dc2626", weight: 2.5, dashArray: "6,6" }
@@ -237,7 +267,6 @@
       { color: "#dc2626", weight: 2.5, dashArray: "6,6" }
     ).addTo(map).bindTooltip(`Middle / North Line (${LINE_MIDDLE_NORTH.toFixed(2)}°N)`);
 
-    // Load Bangladesh country boundary for point-in-polygon validation
     fetch("https://raw.githubusercontent.com/johan/world.geo.json/master/countries/BGD.geo.json")
       .then(res => res.json())
       .then(data => {
@@ -328,6 +357,67 @@
       }
     }
 
+    function renderEntry(name, lat, lng, region, openPopup = false) {
+      const badgeClass =
+        region === "North Region"
+          ? "north"
+          : region === "Middle Bangladesh"
+          ? "middle"
+          : "south";
+
+      const marker = L.marker([lat, lng])
+        .addTo(map)
+        .bindPopup(
+          `<strong>${name}</strong><br>${region}<br>${lat.toFixed(5)}°N, ${lng.toFixed(5)}°E`
+        );
+
+      if (openPopup) {
+        marker.openPopup();
+      }
+
+      const row = `
+        <tr>
+          <td>${name}</td>
+          <td><span class="badge ${badgeClass}">${region}</span></td>
+          <td>${lat.toFixed(4)}, ${lng.toFixed(4)}</td>
+        </tr>
+      `;
+      document.getElementById("listBody").insertAdjacentHTML("afterbegin", row);
+      updateCounters(region);
+    }
+
+    function saveLocalBackup(entry) {
+      const existing = JSON.parse(localStorage.getItem("bd_classmate_entries") || "[]");
+      existing.push(entry);
+      localStorage.setItem("bd_classmate_entries", JSON.stringify(existing));
+    }
+
+    async function loadSavedEntries() {
+      const msg = document.getElementById("msg");
+      if (GOOGLE_SHEET_WEBHOOK.startsWith("https://script.google.com/")) {
+        try {
+          const res = await fetch(GOOGLE_SHEET_WEBHOOK);
+          const data = await res.json();
+          if (data && Array.isArray(data.entries) && data.entries.length > 0) {
+            localStorage.setItem("bd_classmate_entries", JSON.stringify(data.entries));
+            data.entries.forEach(item => {
+              renderEntry(item.name, Number(item.lat), Number(item.lng), item.region, false);
+            });
+            return;
+          }
+        } catch (err) {
+          console.warn("Could not fetch from Google Sheet, checking local backup:", err);
+          msg.style.color = "#dc2626";
+          msg.textContent = "Note: Check Apps Script deployment access ('Anyone') so sheet sync works.";
+        }
+      }
+
+      const cached = JSON.parse(localStorage.getItem("bd_classmate_entries") || "[]");
+      cached.forEach(item => {
+        renderEntry(item.name, Number(item.lat), Number(item.lng), item.region, false);
+      });
+    }
+
     async function submitLocation() {
       const name = document.getElementById("name").value.trim();
       const lat = parseFloat(document.getElementById("lat").value);
@@ -351,38 +441,14 @@
       }
 
       const region = getRegion(lat);
-      const badgeClass =
-        region === "North Region"
-          ? "north"
-          : region === "Middle Bangladesh"
-          ? "middle"
-          : "south";
-
-      L.marker([lat, lng])
-        .addTo(map)
-        .bindPopup(
-          `<strong>${name}</strong><br>${region}<br>${lat.toFixed(5)}°N, ${lng.toFixed(5)}°E`
-        )
-        .openPopup();
-
-      const row = `
-        <tr>
-          <td>${name}</td>
-          <td><span class="badge ${badgeClass}">${region}</span></td>
-          <td>${lat.toFixed(4)}, ${lng.toFixed(4)}</td>
-        </tr>
-      `;
-      document.getElementById("listBody").insertAdjacentHTML("afterbegin", row);
-      updateCounters(region);
+      renderEntry(name, lat, lng, region, true);
+      saveLocalBackup({ name, lat, lng, region });
 
       if (pickMode) {
         togglePickMode();
       }
 
-      msg.style.color = "#16a34a";
-      msg.textContent = `Added ${name} under ${region}.`;
-
-      if (GOOGLE_SHEET_WEBHOOK !== "https://script.google.com/macros/s/AKfycby0VpbfMZp_PSBs7qJISrMFvrhACUr29wGT_0TPLX6eYYsH3p6UbBWDFzO4wCif1Uc/exec") {
+      if (GOOGLE_SHEET_WEBHOOK.startsWith("https://script.google.com/")) {
         try {
           await fetch(GOOGLE_SHEET_WEBHOOK, {
             method: "POST",
@@ -390,11 +456,20 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name, lat, lng, region })
           });
+          msg.style.color = "#16a34a";
+          msg.textContent = `Saved ${name} under ${region} & sent to sheet.`;
         } catch (err) {
           console.error("Failed to send to Google Sheet:", err);
+          msg.style.color = "#dc2626";
+          msg.textContent = `Saved locally, but failed to reach Google Sheet.`;
         }
+      } else {
+        msg.style.color = "#16a34a";
+        msg.textContent = `Added ${name} under ${region} (local cache).`;
       }
     }
+
+    loadSavedEntries();
   </script>
 </body>
 </html>
