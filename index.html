@@ -233,15 +233,11 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
   <script>
-    // 1. Replace with your deployed Google Apps Script Web App URL (/exec)
     const GOOGLE_SHEET_WEBHOOK = "https://script.google.com/macros/s/AKfycby0VpbfMZp_PSBs7qJISrMFvrhACUr29wGT_0TPLX6eYYsH3p6UbBWDFzO4wCif1Uc/exec";
-
-    // 2. Replace with your public Google Sheet URL so users can open the sheet from the top button
-    const GOOGLE_SHEET_VIEW_URL = "https://docs.google.com/spreadsheets/d/13sAOtoPXz6uFvVlvb6-XzA239Zb2zR2D1A0mdyQXiu0/edit?gid=0#gid=0";
+    const GOOGLE_SHEET_VIEW_URL = "https://docs.google.com/spreadsheets/d/YOUR_ACTUAL_SHEET_ID_HERE/edit";
 
     document.getElementById("sheetLink").href = GOOGLE_SHEET_VIEW_URL;
 
-    // Two horizontal dividing lines across Bangladesh
     const LINE_SOUTH_MIDDLE = 23.25;
     const LINE_MIDDLE_NORTH = 24.65;
 
@@ -396,7 +392,7 @@
       const msg = document.getElementById("msg");
       if (GOOGLE_SHEET_WEBHOOK.startsWith("https://script.google.com/")) {
         try {
-          const res = await fetch(GOOGLE_SHEET_WEBHOOK);
+          const res = await fetch(GOOGLE_SHEET_WEBHOOK, { cache: "no-store" });
           const data = await res.json();
           if (data && Array.isArray(data.entries) && data.entries.length > 0) {
             localStorage.setItem("bd_classmate_entries", JSON.stringify(data.entries));
@@ -406,7 +402,7 @@
             return;
           }
         } catch (err) {
-          console.warn("Could not fetch from Google Sheet, checking local backup:", err);
+          console.warn("Could not fetch from Google Sheet:", err);
           msg.style.color = "#dc2626";
           msg.textContent = "Note: Check Apps Script deployment access ('Anyone') so sheet sync works.";
         }
@@ -450,18 +446,23 @@
 
       if (GOOGLE_SHEET_WEBHOOK.startsWith("https://script.google.com/")) {
         try {
+          const params = new URLSearchParams({
+            name: name,
+            lat: String(lat),
+            lng: String(lng),
+            region: region
+          });
           await fetch(GOOGLE_SHEET_WEBHOOK, {
             method: "POST",
             mode: "no-cors",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, lat, lng, region })
+            body: params
           });
           msg.style.color = "#16a34a";
           msg.textContent = `Saved ${name} under ${region} & sent to sheet.`;
         } catch (err) {
           console.error("Failed to send to Google Sheet:", err);
           msg.style.color = "#dc2626";
-          msg.textContent = `Saved locally, but failed to reach Google Sheet.`;
+          msg.textContent = "Saved locally, but failed to reach Google Sheet.";
         }
       } else {
         msg.style.color = "#16a34a";
